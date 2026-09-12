@@ -1,0 +1,47 @@
+# Local environments and installs
+.conda/
+software/
+.venv/
+venv/
+env/
+
+# Caches
+.hf_cache/
+.mplcache/
+.cache/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Editor / IDE
+.cursor/
+.vscode/
+.idea/
+
+# Data, weights, and logs (too large for GitHub)
+datasets/
+checkpoints/
+logs/
+models/
+
+# Binary / generated ML artifacts
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.mat
+*.bin
+*.bin.gz
+
+# Experiment run outputs (keep reports/*.md and reports/*.pdf)
+reports/**/*.json
+reports/**/*.csv
+reports/**/*.png
+reports/**/*.npz
+
+# Secrets
+.env
+.env.*
+*.pem
+credentials.json
