@@ -2414,10 +2414,12 @@ Scope caveat: EEGNet itself was pretrained on all data. These jobs hold out the 
 | --- | ----- | ----- | -------------------------- |
 | `875906` | directional (3 protocols × 2 norms) | 0–5 | 17:16–18:28 |
 | `876097` | LOSO (30 subjects × 2 norms) | 0–59 | 18:30–23:10 |
-| `884663` | aggregate (strict + adapted) | 0–1 | **failed** 2026-09-12 (CUDA init); `aggregate/` empty |
+| `884663` | LOSO aggregate (strict + adapted) | 0–1 | finished 2026-09-12 15:40 IDT; 10k bootstrap |
 
 - Scripts: `sbatch_cond_tT_generalization_directional.sh`, `..._loso.sh`, `..._aggregate.sh`
 - Per-run reports: `reports/clip_word_temporal_cond_tT/generalization/<protocol>/{strict,adapted}/results.json` — **66/66 present**
+- Aggregate: `reports/clip_word_temporal_cond_tT/generalization/aggregate/loso_both_strict.json`, `loso_both_adapted.json` (30 folds, n=7653 queries, mean k=3.12)
+- `.err` has a CUDA init warning; aggregation is CPU-only and both array tasks wrote the JSONs
 - Train: 15 epochs, lr 1e-4, wd 0.05; gate = val union unique-text-macro R@1
 - Primary test metric: **fixed_union_unique_text_macro** R@1
 
@@ -2442,12 +2444,34 @@ heldout_combined adapted: R@1 0.418, S 0.073. Cross-dataset adapted ≈ strict.
 
 By dataset (strict): zuco1 mean ≈ 0.40; zuco2 mean ≈ 0.47. In-distribution cond-tT test macro was 0.447.
 
+### Metrics — LOSO pooled aggregate (job `884663`, 10k bootstrap / 10k perms)
+
+Pooled over all 30 held-out subjects. Subject-blocked CIs cluster on subject (30); text-blocked on unique sentence (46). Same point estimate; text-blocked CIs are wider.
+
+| Mode | Block | R@1 (chance 0.365) | S | R@1 95% CI | perm p (R@1>chance) |
+| ---- | ----- | ------------------ | - | ---------- | ------------------- |
+| **strict** | subject | **0.444** | **0.124** | [0.429, 0.460] | 0.0001 |
+| strict | text | 0.444 | 0.124 | [0.377, 0.516] | 0.0048 |
+| adapted | subject | 0.442 | 0.121 | [0.425, 0.458] | 0.0001 |
+| adapted | text | 0.442 | 0.121 | [0.375, 0.512] | 0.0055 |
+
+**Controls vs clean** (subject-blocked; Δ = clean − control):
+
+| Control | strict R@1 / S | Δ R@1 (95% CI) | p(Δ>0) | adapted Δ R@1 |
+| ------- | -------------- | -------------- | ------ | ------------- |
+| pos_only | 0.404 / 0.061 | **0.040 [0.024, 0.055]** | 0.0001 | 0.038 |
+| whole-sentence swap | 0.385 / 0.031 | **0.059 [0.040, 0.078]** | 0.0001 | 0.065 |
+| token permutation | 0.440 / 0.118 | 0.004 [−0.003, 0.012] | 0.15 | 0.002 |
+| within-word time | 0.407 / 0.066 | 0.037 [0.020, 0.054] | 0.0002 | 0.037 |
+| electrode perm | 0.428 / 0.099 | 0.016 [0.003, 0.029] | 0.014 | 0.032 |
+| structural prototype | 0.328 / −0.059 | 0.117 [0.095, 0.139] | 0.0001 | 0.114 |
+
 ### Conclusions
 
-- **Held-out texts and LOSO hold** (0.427 / 0.442 ≈ in-distribution 0.447). The same-(t, T) effect is not pure train-text memorization.
+- **Held-out texts and LOSO hold** (0.427 / **0.444** ≈ in-distribution 0.447). Pooled strict LOSO is above chance after subject-blocked (p=0.0001) and text-blocked (p=0.0048) permutation.
 - **Cross-dataset transfer fails** (S ≈ 0–0.01) even when val union R@1 during training looks high (zuco1→zuco2 val 0.530).
-- pos_only on held-out strict (0.387) accounts for most of the 0.427; EEG+head adds ~4 pp.
-- Pooled aggregate with 10k bootstrap is **not on disk** (job `884663` died on CUDA). Per-protocol JSONs are complete.
+- Pooled Δ vs pos_only is **+4.0 pp** (CI 2.4–5.5); vs whole-sentence swap **+5.9 pp**. Token permutation does not move R@1 (Δ 0.004, p=0.15). Adapted ≈ strict.
+- Structural prototype is **below** chance (0.328). The LOSO hit is not a BERT-prototype leak.
 
 ---
 
@@ -2463,7 +2487,7 @@ By dataset (strict): zuco1 mean ≈ 0.40; zuco2 mean ≈ 0.47. In-distribution c
 | zero-EEG structure | test same-tT rec-wt | 41.9% | 37.0% | structure explains much of the headline |
 | mrRSA / offset RSA / token locality | ling. ΔR² / ρ / I | small / flat / ≤1 pp | — | no clean lexical channel |
 | sentence Transformer | test same-T macro | 50.0% | 37.0% | modest vs bag; global still chance |
-| gen. held-out / LOSO / cross-ds | test macro R@1 | 0.427 / 0.442 / ~0.36 | S 0.09 / 0.12 / ~0 | texts+subjects transfer; datasets do not |
+| gen. held-out / LOSO / cross-ds | test macro R@1 | 0.427 / **0.444** / ~0.36 | S 0.09 / **0.124 [0.10, 0.15]** / ~0 | texts+subjects transfer; datasets do not |
 
 ### Conclusions
 
@@ -2473,8 +2497,7 @@ By dataset (strict): zuco1 mean ≈ 0.40; zuco2 mean ≈ 0.47. In-distribution c
 
 ### Next steps
 
-1. Re-run `sbatch_cond_tT_generalization_aggregate.sh` if pooled CIs are needed; the 66 per-protocol files are already there.
-2. A different EEG object is still required for meaning (not another loss on `c_s`, and not another head on (t, T) slots).
-3. If anything else is trained on this stack, treat zero-EEG / pos_only / length as the first controls, not afterthoughts.
+1. A different EEG object is still required for meaning (not another loss on `c_s`, and not another head on (t, T) slots).
+2. If anything else is trained on this stack, treat zero-EEG / pos_only / length as the first controls, not afterthoughts.
 
 
